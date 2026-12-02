@@ -1,82 +1,64 @@
 name: Release
 
-# Запускать на каждый коммит (push)
 on:
   push:
+    branches: [main]
+
+permissions:
+  contents: write
 
 jobs:
-  # ---------- Сборка под Windows ----------
-  build-windows:
-    runs-on: windows-latest
+  build:
+    name: build-${{ matrix.name }}
+    strategy:
+      matrix:
+        include:
+          - name: ubuntu
+            os: ubuntu-latest
+            binary: build/vector_editor
+            asset: vector_editor-ubuntu
+          - name: ubuntu-22
+            os: ubuntu-22.04
+            binary: build/vector_editor
+            asset: vector_editor-ubuntu-22
+          - name: windows
+            os: windows-latest
+            binary: build/Release/vector_editor.exe
+            asset: vector_editor-windows.exe
+    runs-on: ${{ matrix.os }}
     steps:
-      - name: Get the code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Configure (CMake)
-        run: cmake -S . -B build
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build --config Release
 
-      - name: Package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path dist | Out-Null
-          Copy-Item build/Release/physics.exe dist/
-          Copy-Item data dist/data -Recurse
-          Compress-Archive -Path dist/* -DestinationPath physics-windows.zip
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: physics-windows
-          path: physics-windows.zip
-
-  # ---------- Сборка под macOS ----------
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - name: Get the code
-        uses: actions/checkout@v4
-
-      - name: Configure (CMake)
-        run: cmake -S . -B build
-
-      - name: Build
-        run: cmake --build build
-
-      - name: Package
+      - name: Prepare file
+        shell: bash
         run: |
           mkdir dist
-          cp build/physics dist/
-          cp -r data dist/data
-          cd dist && zip -r ../physics-macos.zip .
+          cp "${{ matrix.binary }}" "dist/${{ matrix.asset }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: physics-macos
-          path: physics-macos.zip
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
 
-  # ---------- Создание релиза (после обеих сборок) ----------
   create-release:
-    needs: [build-windows, build-macos]
+    needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - name: Download artifacts
+      - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts
-          merge-multiple: true
 
       - name: Create release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release create "v${{ github.run_number }}" artifacts/*.zip \
-            --repo "${{ github.repository }}" \
-            --target "${{ github.sha }}" \
-            --title "Build ${{ github.run_number }}" \
-            --notes "Automatic build for Windows and macOS (commit ${{ github.sha }})"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Release v1.0.${{ github.run_number }}
+          files: artifacts/**/*
