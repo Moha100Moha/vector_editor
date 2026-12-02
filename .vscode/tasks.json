@@ -1,0 +1,8 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    { "label": "configure", "type": "shell", "command": "cmake -S . -B build" },
+    { "label": "build", "type": "shell", "command": "cmake --build build", "dependsOn": "configure",
+      "group": { "kind": "build", "isDefault": true } }
+  ]
+}
